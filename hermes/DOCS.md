@@ -111,9 +111,10 @@ should stay local.
 
 ## Updating / pinning
 
-The Dockerfile is pinned to a concrete release (tag **and** digest), e.g.
-`nousresearch/hermes-agent:v2026.6.5@sha256:...`. Released images use CalVer
-(`vYYYY.M.D`). **Do not pin to `latest` or `main`** — they are rolling tags that
+The Dockerfile is pinned to a concrete release (tag **and** digest), currently
+`nousresearch/hermes-agent:v0.22.7@sha256:...`. Upstream now uses semantic versions;
+older releases used CalVer (`vYYYY.M.D`). **Do not pin to `latest`, `stable`, or
+`main`** — they are rolling tags that
 change without notice, which makes builds non-reproducible and the add-on's version
 number meaningless.
 
@@ -121,25 +122,33 @@ To move to a newer Hermes:
 
 1. Pick a tag from <https://hub.docker.com/r/nousresearch/hermes-agent/tags> and note
    its digest (the tag page shows it, or `docker buildx imagetools inspect <tag>`).
-2. Edit `hermes/Dockerfile` → `FROM nousresearch/hermes-agent:<vYYYY.M.D>@sha256:<digest>`.
-3. Set `version` in `hermes/config.yaml` to the same `YYYY.M.D` and add a `CHANGELOG.md`
-   entry. For add-on-only changes without an image bump, append a 4th segment, e.g.
+2. Edit `hermes/Dockerfile` → `FROM nousresearch/hermes-agent:<release-tag>@sha256:<digest>`.
+3. Set `version` in `hermes/config.yaml` and `io.hass.version` in the Dockerfile to
+   the upstream release date as `YYYY.M.D`, and add a `CHANGELOG.md` entry recording
+   the upstream tag. Keep the add-on version increasing: switching to `0.x.y`
+   would look like a downgrade to HA. For add-on-only changes without an image
+   bump, append a 4th segment, e.g.
    `2026.6.5.1` (a `-N` suffix is treated as a pre-release and won't trigger an update).
 4. Push to the repo → HA shows an **Update** button that rebuilds against the new image.
 
+The dashboard binds to `127.0.0.1:9119`; nginx on the Ingress port is its only
+entry point. nginx translates the Ingress path and presents loopback Host/Origin
+headers for Hermes' HTTP and WebSocket checks. HA login supplies authentication.
+Leave `dashboard.public_url` and `HERMES_DASHBOARD_PUBLIC_URL` unset for this setup:
+an external public URL enables Hermes' separate dashboard authentication gate.
+
 ## Troubleshooting
 
-- **"Refusing to bind dashboard to 0.0.0.0 ... no auth providers registered".** Hermes
-  guards non-loopback dashboard binds with an OAuth gate. This add-on sets
-  `HERMES_DASHBOARD_INSECURE=1` (in the Dockerfile) to skip it, because HA Ingress is the
-  auth layer and 9119 isn't published to the host. If you see this message, you're on an
-  image built before that env was added — Rebuild the add-on.
+- **Dashboard refuses to start with "no auth providers registered".** Current
+  Hermes ignores `HERMES_DASHBOARD_INSECURE`. Since add-on `2026.11.3`, the dashboard
+  binds to loopback behind the HA Ingress proxy. Update the add-on and remove any
+  `HERMES_DASHBOARD_HOST` override in `extra_env`. Leave `dashboard.public_url` and
+  `HERMES_DASHBOARD_PUBLIC_URL` unset unless configuring separate Hermes authentication.
 - **Dashboard assets 404 under Ingress (panel blank, CSS/JS fail to load).**
   Fixed since `2026.6.5.2`: a small bundled nginx translates HA's `X-Ingress-Path`
   header into the `X-Forwarded-Prefix` Hermes uses to serve its SPA under the
   Ingress subpath. If assets still 404, you're on an older build — Rebuild the
-  add-on. Last-resort bypass: expose Hermes directly with `"9119/tcp": 9119`
-  under `ports`, Rebuild, and open `http://<HA-host-IP>:9119` (no sidebar).
+  add-on. The dashboard is loopback-only; publishing port 9119 does not expose it.
 - **Need to hand-edit a config file.** `vim-tiny` is bundled — from the SSH
   add-on: `docker exec -it $(docker ps --format '{{.Names}}' | grep hermes) vi /data/.env`.
 - **Add-on won't start with an AppArmor / permission error.** The image does

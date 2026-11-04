@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026.11.3
+
+- Update Hermes Agent from `v2026.6.5` to `v0.22.7` (released November 3,
+  2026), pinned to its multi-architecture image digest for amd64 and aarch64.
+- Bind the dashboard to loopback and normalize proxy headers for HTTP and
+  WebSockets behind HA Ingress. Current Hermes no longer honors
+  `HERMES_DASHBOARD_INSECURE`; HA login remains the authentication layer.
+- Keep add-on versions based on upstream release dates so Home Assistant
+  recognizes upgrades from the previous CalVer versions.
+
 ## 2026.6.5.3
 
 - Mount the Home Assistant config directory **read-only** at `/homeassistant`
