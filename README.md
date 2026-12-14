@@ -1,26 +1,23 @@
 # Hermes Agent — Home Assistant Add-on
 
-Run [Nous Research's Hermes Agent](https://hermes-agent.nousresearch.com/docs/) as a
-Home Assistant OS / Supervised **add-on**: managed from the HA UI, dashboard embedded
-via Ingress, state persisted in HA backups, and an OpenAI-compatible API you can point
-HA's Assist voice assistant at.
+Run [Nous Research's Hermes Agent](https://hermes-agent.nousresearch.com/docs/) as an
+HA OS / Supervised app with a standalone HTTPS Webapp, persistent storage in HA
+backups and an optional OpenAI-compatible API for Assist.
 
-This repo is a **custom add-on repository**. It wraps the official multi-arch
-`nousresearch/hermes-agent` image — it does not fork or rebuild Hermes, so you ride
-upstream releases.
+The app wraps the official multi-arch Hermes image. Use it on a trusted LAN
+or VPN. You need local DNS and a matching certificate and key in HA's `/ssl`.
 
-## Install
+## Install or migrate from the sidebar
 
-1. Home Assistant → **Settings → Add-ons → Add-on Store**.
-2. Top-right **⋮ → Repositories**, paste this repo's URL, **Add**.
-3. The **Hermes Agent** add-on appears under this repository — **Install**.
-4. Open the add-on's **Configuration** tab, set `api_server_key` (a bearer token of
-   your choosing, only needed for the HA Assist / API integration), **Save**.
-5. **Start** the add-on, watch the **Log** tab for a clean gateway start.
-6. Open the **Hermes** panel in the sidebar (Ingress dashboard).
-
-See [`hermes/DOCS.md`](hermes/DOCS.md) for the one-time model login (e.g. "Sign in with
-ChatGPT" / Codex), wiring HA Assist, pinning versions, and troubleshooting.
+1. Back up the existing app before updating. For a new install, add this repository
+   in **Settings → Apps → App store → Repositories**, then install **Hermes Agent**.
+2. In **Configuration**, set `webapp_url` to your HTTPS origin including the
+   mapped port (for example `https://chat.example.org:9120`). Set a strong
+   `webapp_password` and check the certificate filenames.
+3. Save, start or restart the app and open that URL. Sign in with the configured
+   Hermes account (default username `admin`). The sidebar and HA login are retired.
+4. Optionally configure `api_server_key` for Assist. See [setup and migration](hermes/DOCS.md)
+   for certificate renewal, provider login, permissions and troubleshooting.
 
 ## Requirements
 

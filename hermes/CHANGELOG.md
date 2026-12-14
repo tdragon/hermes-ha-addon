@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.12.1
+
+- **Breaking change** — replace the Ingress sidebar with the Hermes v1.0.3
+  Webapp. Back up before updating. Set `webapp_url`, `webapp_password` and
+  check the certificate files in `/ssl`, then restart. See [setup](DOCS.md).
+- Expose HTTPS on host port 9120 by default and reload renewed certificates.
+  Keep the existing Hermes home and optional Assist API on 8642.
+
 ## 2026.12.12
 
 - Upgrade Hermes Agent from `v0.22.7` to [`v1.0.3`](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.3)

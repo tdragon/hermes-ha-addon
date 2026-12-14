@@ -1,33 +1,85 @@
 #!/command/with-contenv sh
-# shellcheck shell=sh
-#
-# Render Home Assistant add-on options (/data/options.json) into Hermes'
-# .env at $HERMES_HOME/.env.
-#
-# Runs as a legacy s6-overlay cont-init step AFTER the image's own bootstrap
-# (01-hermes-setup -> stage2-hook), so $HERMES_HOME (=/data) already exists,
-# is chowned to the hermes runtime user, and seeded config is in place.
-#
-# Idempotent: only the keys this script manages are rewritten on each boot;
-# everything else already in .env (credentials, user edits) is preserved.
-set -e
+set -eu
+install -d -m 0700 /run/ha-webapp
+cd /opt/hermes
+exec /opt/hermes/.venv/bin/python3 - <<'PY'
+import json
+import os
+import pwd
+import re
+import secrets
+from pathlib import Path
+from urllib.parse import urlsplit
 
-HERMES_HOME="${HERMES_HOME:-/data}"
-OPTIONS=/data/options.json
-ENV_FILE="$HERMES_HOME/.env"
+from plugins.dashboard_auth.basic import _verify_password, hash_password
+from ruamel.yaml import YAML
 
-mkdir -p "$HERMES_HOME"
+home = Path(os.environ.get("HERMES_HOME", "/data"))
+runtime = Path("/run/ha-webapp")
+(runtime / "tls.conf").unlink(missing_ok=True)
+options = home / "options.json"
+opts = json.loads(options.read_text()) if options.exists() else {}
+url = (opts.get("webapp_url") or "").strip().rstrip("/")
+username = (opts.get("webapp_username") or "admin").strip()
+password = opts.get("webapp_password") or ""
+enabled = bool(url and username and password.strip())
 
-# python3 is guaranteed present in the image's venv; use it for robust JSON
-# parsing (no jq/bashio dependency).
-/opt/hermes/.venv/bin/python3 - "$OPTIONS" "$ENV_FILE" <<'PY'
-import json, pathlib, sys
+if enabled:
+    if not re.fullmatch(r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::[0-9]{1,5})?", url):
+        raise SystemExit("webapp_url must be an HTTPS origin without a path")
+    address = urlsplit(url)
+    if address.hostname == "localhost" or address.hostname.startswith("127."):
+        raise SystemExit("Use a non-loopback DNS name for Webapp password login")
+    if address.port == 0:
+        raise SystemExit("Invalid Webapp port")
+    host = address.hostname
+    if address.port and address.port != 443:
+        host += f":{address.port}"
+    cert = opts.get("certfile", "fullchain.pem")
+    keyfile = opts.get("keyfile", "privkey.pem")
+    for name in (cert, keyfile):
+        if not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]*", name):
+            raise SystemExit("Use plain filenames relative to /ssl")
+    for option, name in (("certfile", cert), ("keyfile", keyfile)):
+        (runtime / option).write_text(name)
+    (runtime / "tls.conf").write_text(
+        f"set $webapp_host {host};\n"
+        f"ssl_certificate /ssl/{cert};\n"
+        f"ssl_certificate_key /ssl/{keyfile};\n"
+    )
+else:
+    print("[ha-config] HTTPS disabled. Set webapp_url and webapp_password.")
 
-options_path, env_path = sys.argv[1], sys.argv[2]
-try:
-    opts = json.loads(pathlib.Path(options_path).read_text())
-except (FileNotFoundError, ValueError):
-    opts = {}
+user = pwd.getpwnam("hermes")
+os.initgroups(user.pw_name, user.pw_gid)
+os.setgid(user.pw_gid)
+os.setuid(user.pw_uid)
+os.umask(0o077)
+
+config = home / "config.yaml"
+yaml = YAML()
+yaml.preserve_quotes = True
+settings = (yaml.load(config) if config.exists() else None) or {}
+webapp = settings.setdefault("webapp", {})
+webapp.update(enabled=enabled, host="127.0.0.1", port=9120)
+if enabled:
+    webapp["public_url"] = f"https://{host}"
+    auth = settings.setdefault("dashboard", {}).setdefault("basic_auth", {})
+    auth["username"] = username
+    auth.pop("password", None)
+    if not _verify_password(password, auth.get("password_hash") or ""):
+        auth["password_hash"] = hash_password(password)
+    if not auth.get("secret"):
+        auth["secret"] = secrets.token_urlsafe(32)
+    disabled = (settings.get("plugins") or {}).get("disabled") or []
+    if "basic" in disabled:
+        disabled.remove("basic")
+else:
+    webapp.pop("public_url", None)
+
+temporary = config.with_suffix(".yaml.new")
+yaml.dump(settings, temporary)
+temporary.replace(config)
 
 managed = {}
 key = (opts.get("api_server_key") or "").strip()
@@ -49,7 +101,7 @@ for item in opts.get("extra_env") or []:
         if k:
             managed[k] = v
 
-env = pathlib.Path(env_path)
+env = home / ".env"
 lines = env.read_text().splitlines() if env.exists() else []
 out, seen = [], set()
 for line in lines:
@@ -64,35 +116,8 @@ for k, v in managed.items():
         out.append(f"{k}={v}")
 
 env.write_text("\n".join(out) + ("\n" if out else ""))
-print(f"[ha-config] wrote {len(managed)} managed key(s) to {env_path}")
+print(f"[ha-config] wrote {len(managed)} managed key(s) to {env}")
 if managed["API_SERVER_HOST"] == "127.0.0.1":
     print("[ha-config] OpenAI-compatible API is "
           "loopback-only. Set api_server_key to enable HA Assist.")
 PY
-
-# Hermes runs as the (possibly UID-remapped) 'hermes' user and must be able to
-# read/rewrite its own .env; the stage2 remap already ran in 01-hermes-setup.
-chown hermes:hermes "$ENV_FILE" 2>/dev/null || true
-
-# Keep both per-boot secrets off /data. Only the dashboard needs the
-# session file. The nginx master reads the root-only configuration.
-install -d -o root -g hermes -m 0750 /run/ha-hermes
-umask 077
-/opt/hermes/.venv/bin/python3 - <<'PYTHON'
-import secrets
-from pathlib import Path
-
-directory = Path("/run/ha-hermes")
-session = secrets.token_hex(32)
-cookie = secrets.token_hex(24)
-(directory / "session").write_text(session)
-(directory / "ticket.conf").write_text(f'proxy_set_header X-Hermes-Session-Token "{session}";\n')
-(directory / "lookup.conf").write_text(f'"{cookie}" "{session}";\n')
-(directory / "cookie.conf").write_text(
-    f'add_header Set-Cookie "ha_hermes={cookie}; Path=$http_x_ingress_path; HttpOnly; SameSite=Strict";\n'
-)
-PYTHON
-chown root:hermes /run/ha-hermes/session
-chmod 0640 /run/ha-hermes/session
-umask 022
-printf %s file:/run/ha-hermes/session > /run/s6/container_environment/HERMES_DASHBOARD_SESSION_TOKEN

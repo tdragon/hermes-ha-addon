@@ -2,32 +2,24 @@ name: Hermes Agent
 # Uses the upstream release date (CalVer). For add-on-only changes
 # without an image bump, append a 4th segment, e.g. "2026.6.5.1" (a "-N"
 # suffix would be read as a pre-release and NOT trigger an update).
-version: "2026.12.12"
+version: "2026.12.12.1"
 slug: hermes
-description: Nous Research Hermes agent — gateway + dashboard
-url: "https://github.com/<your-github-user>/hermes-ha-addon/tree/main/hermes"
+description: Nous Research Hermes agent — gateway + HTTPS Webapp
+url: "https://github.com/tdragon/hermes-ha-addon/tree/main/hermes"
 arch:
   - amd64
   - aarch64
 # The Hermes image ships its own s6-overlay init (/init); don't let Supervisor
 # inject a second init (tini) on top of it.
 init: false
-# Embed the Hermes web dashboard in the HA sidebar, behind HA login. Ingress
-# talks to the bundled nginx on 8099, which adapts the dashboard (internal 9119)
-# to the Ingress subpath; see Dockerfile + rootfs/etc/nginx/nginx.conf.
-ingress: true
-ingress_port: 8099
-ingress_entry: ha-start
-panel_icon: mdi:robot-happy
-panel_title: Hermes
+webui: "https://[HOST]:[PORT:8443]/"
 boot: auto
 startup: application
-# Publish the OpenAI-compatible API on the host so the HA Core container (and
-# other LAN clients) can reach it. The dashboard is NOT published here — Ingress
-# handles it.
 ports:
+  "8443/tcp": 9120
   "8642/tcp": 8642
 ports_description:
+  "8443/tcp": Hermes Webapp (HTTPS)
   "8642/tcp": Hermes OpenAI-compatible API (HA Assist / external clients)
 # Read-only view of the Home Assistant config dir at /homeassistant, so the
 # agent can read home-assistant.log, configuration.yaml, automations, etc.
@@ -35,16 +27,24 @@ ports_description:
 # cannot toggle it. Read-only keeps the agent from editing HA config; flip
 # read_only to false deliberately if you ever want that.
 map:
+  - type: ssl
+    read_only: true
   - type: homeassistant_config
     read_only: true
 options:
+  webapp_url: ""
+  webapp_username: "admin"
+  webapp_password: ""
+  certfile: "fullchain.pem"
+  keyfile: "privkey.pem"
   api_server_key: ""
   extra_env: []
 schema:
-  # Optional: leave empty to keep the OpenAI-compatible API on loopback (dashboard
-  # still works). Set it to enable the API on 8642 for HA Assist.
+  webapp_url: "str?"
+  webapp_username: str
+  webapp_password: "password?"
+  certfile: str
+  keyfile: str
   api_server_key: "password?"
-  # Optional KEY=VALUE passthroughs written into Hermes' .env, e.g.
-  # OPENROUTER_API_KEY=sk-... or HERMES_PROFILE=default.
   extra_env:
     - "str"

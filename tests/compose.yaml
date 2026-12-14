@@ -2,26 +2,17 @@ services:
   hermes:
     build: ../hermes
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9119/api/status"]
-      interval: 2s
+      test:
+        - CMD-SHELL
+        - >-
+          curl -kfsS https://127.0.0.1:8443/login -H 'Host: chat.example.test:18714' >/dev/null &&
+          test "$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8642/v1/models)" = 401
+      interval: 3s
       timeout: 3s
       retries: 45
-    networks:
-      default:
-        ipv4_address: 172.30.32.3
-  supervisor:
-    build: ../hermes
-    entrypoint: ["nginx", "-g", "daemon off;"]
-    command: []
     volumes:
-      - ./supervisor.conf:/etc/nginx/nginx.conf:ro
+      - ${FIXTURES:?}/ssl:/ssl:ro
+      - ${FIXTURES:?}/options.json:/data/options.json:ro
     ports:
-      - "127.0.0.1:18714:80"
-    networks:
-      default:
-        ipv4_address: 172.30.32.2
-networks:
-  default:
-    ipam:
-      config:
-        - subnet: 172.30.32.0/24
+      - "127.0.0.1:18714:8443"
+      - "127.0.0.1:18715:8642"

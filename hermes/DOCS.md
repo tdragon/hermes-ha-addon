@@ -1,21 +1,48 @@
 # Hermes Agent add-on
 
-Runs [Hermes Agent](https://hermes-agent.nousresearch.com/docs/) (Nous Research) as a
-Home Assistant add-on: the **gateway daemon** plus the **web dashboard** (in the HA
-sidebar via Ingress). All state lives in the add-on's `/data` volume, so it's captured
-by Home Assistant backups.
+The gateway serves the Hermes Webapp in a separate browser tab. Home Assistant
+manages the app lifecycle and backs up the Hermes home under `/data`.
 
-Hermes needs no GPU and runs no local LLM — it calls an external model provider you log
-into once (see "Choosing a model provider").
+## First run and migration from Ingress
+
+1. Back up the app before upgrading. Update the existing installation to keep
+   sessions, models, provider credentials, memories and Assist settings.
+   Restore the app and its backup together if you need to roll back.
+2. Point a private DNS name at the HA host. Use a dedicated hostname covered
+   by a trusted certificate. Make sure LAN and VPN clients can resolve it.
+   Keep the ports private.
+3. In **Configuration**, set the URL and a strong, unique password. Check
+   the certificate filenames and host port. Save and restart.
+4. Visit the configured URL directly. **Open Web UI** starts at the HA hostname
+   on the mapped HTTPS port and redirects to the configured URL. This shortcut
+   requires the certificate to cover the HA hostname too. If you use an IP or
+   another name for HA, bookmark the Webapp URL instead.
+5. Sign in with the Hermes account. Verify an existing session, a new chat and
+   any Assist integration. HA accounts no longer control access.
 
 ## Configuration
 
-| Option | Required | Purpose |
-| --- | --- | --- |
-| `api_server_key` | For HA Assist / API | Bearer token clients must send to use the OpenAI-compatible API on `8642`. **Must be a strong random secret** (`openssl rand -hex 32`) — weak/placeholder values are rejected and the API refuses to start. Leave empty to keep the gateway API on loopback inside the container. |
-| `extra_env` | No | List of `KEY=VALUE` strings written into Hermes' `.env`. Use for API-key providers (e.g. `OPENROUTER_API_KEY=...`) or settings like `HERMES_PROFILE=default`. |
+| Option | Purpose |
+| --- | --- |
+| `webapp_url` | HTTPS origin such as `https://chat.example.org:9120`. Match the host port mapped to 8443. Omit paths. Use a non-loopback DNS name. |
+| `webapp_username` | Shared Hermes account, default `admin`. |
+| `webapp_password` | Blank password or URL disables the Webapp. The optional API runs independently. |
+| `certfile`, `keyfile` | Filenames in HA's shared SSL directory, default `fullchain.pem` and `privkey.pem`. |
+| `api_server_key` | Bearer token clients must send to use the OpenAI-compatible API on `8642`. **Must be a strong random secret** (`openssl rand -hex 32`) — weak/placeholder values are rejected and the API refuses to start. Leave empty to keep the gateway API on loopback inside the container. |
+| `extra_env` | List of `KEY=VALUE` strings written into Hermes' `.env`. Use for API-key providers (e.g. `OPENROUTER_API_KEY=...`) or settings like `HERMES_PROFILE=default`. |
 
-After changing options, **Restart** the add-on — they're re-applied to `.env` on boot.
+Restart after changing options. At boot the app manages the Webapp listener,
+public URL and basic login in `config.yaml`, and the API settings in `.env`.
+Avoid competing environment overrides. The Webapp password is hashed in Hermes
+configuration. HA stores the supplied password in app options. Protect backups.
+
+nginx terminates TLS on container port 8443 and proxies to the gateway on
+loopback port 9120. It checks the certificate and key contents every minute,
+validates changes and gracefully reloads. HA manages issuance and renewal.
+The read-only `/ssl` mount includes sensitive private keys. Restrict key file
+permissions to root where possible. Read-only mounts still allow reads by
+processes with filesystem permission. Only give trusted people access to
+Hermes, which can run commands and read files in the container.
 
 ## Access to the Home Assistant config directory
 
@@ -28,26 +55,7 @@ add-on, so the agent can inspect your HA setup when you ask it to:
 Just tell Hermes where to look, e.g. *"check /homeassistant/home-assistant.log
 for errors from the last hour"*.
 
-Notes:
-
-- Supervisor mounts this unconditionally (`map` in `config.yaml` is static and
-  can't be toggled from the add-on Configuration page). It is read-only, so the
-  agent cannot modify HA config.
-- **`secrets.yaml` is readable** through this mount. The dashboard sits behind
-  HA login and the API behind `api_server_key`, so this is visible only to
-  people who can already use the agent — but anything the agent reads may also
-  be sent to your model provider. Keep that in mind before pointing it at
-  secrets.
-- If you deliberately want the agent to *edit* HA config, change
-  `read_only: true` to `false` in `config.yaml` and Rebuild — not recommended
-  as a default.
-
-## First run
-
-1. Install, set `api_server_key` (optional), **Start**.
-2. **Log** tab → wait for a clean gateway start.
-3. Open the **Hermes** sidebar panel (the Ingress dashboard).
-4. Log into a model provider (next section) — required before Hermes can answer.
+This includes `secrets.yaml`. Data the agent reads may be sent to a model provider.
 
 ## Choosing a model provider
 
@@ -60,8 +68,7 @@ Pick whichever you want Hermes to use as its brain:
 
 ### One-time OAuth login (e.g. Codex / ChatGPT)
 
-Easiest: open the **Hermes** sidebar panel (Ingress dashboard) and use its built-in
-"add provider / login" flow for `openai-codex`.
+Open the Webapp and connect your model provider, or use the CLI below.
 
 CLI fallback — install the **Advanced SSH & Web Terminal** add-on, then run on the host:
 
@@ -109,25 +116,6 @@ Note: requests to `8642` run through the **full Hermes agent** (memory/skills/to
 richer answers, but slower/pricier than a plain model call. That's why local intents
 should stay local.
 
-## Moving to Hermes 1.0
-
-1. Create a Home Assistant backup that includes Hermes Agent. Keep it until
-   you have verified the upgrade. Restore the app and its data together if
-   you need to roll back.
-2. Update the existing app in Home Assistant. Keep the current options and
-   `/data`. Do not run `hermes update` inside the container.
-3. Wait for `HERMES_DASHBOARD_READY` in the logs and reopen the sidebar.
-   Check the provider, an existing session, a new chat and, if enabled,
-   an Assist request. An already open tab can hold a stale session after
-   a restart. Close and reopen the panel to start a new one.
-
-Hermes 1.0 uses the profile gateway for dashboard chats by default. The
-classic dashboard still works in this release but upstream has deprecated it.
-This update keeps it in place. The replacement Webapp is a separate migration.
-Generic webhook senders need V2 signatures and timestamps. See the
-[v1 upgrade notes](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.0)
-for messaging plugin changes and other compatibility details.
-
 ## Updating / pinning
 
 The Dockerfile is pinned to a concrete release (tag **and** digest), currently
@@ -150,56 +138,14 @@ To move to a newer Hermes:
    `2026.6.5.1` (a `-N` suffix is treated as a pre-release and won't trigger an update).
 4. Push to the repo → HA shows an **Update** button that rebuilds against the new image.
 
-The dashboard binds to `127.0.0.1:9119`; nginx on the Ingress port is its only
-entry point. nginx translates the Ingress path and presents loopback Host/Origin
-headers for Hermes' HTTP and WebSocket checks. HA login supplies authentication.
-Leave `dashboard.public_url` and `HERMES_DASHBOARD_PUBLIC_URL` unset for this setup:
-an external public URL enables Hermes' separate dashboard authentication gate.
-
-### Ingress sign-in
-
-Only [Supervisor](https://contributors.home-assistant.io/apps/guides/ingress/)
-at `172.30.32.2` may reach nginx. HA opens `ha-start` under the Ingress path.
-nginx requests a one-use ticket and redeems it internally. The browser
-receives a path-scoped HttpOnly cookie and stores a fixed marker in the tab.
-nginx supplies the Hermes credential on the loopback hop. Both secrets
-rotate at app startup. Users with access to this panel share the same Hermes
-account and terminal privileges.
-
 ## Troubleshooting
 
-- **Panel cannot open a session.** Reopen Hermes from HA after startup.
-  Enable cookies and session storage. Remove any overrides for
-  `HERMES_DASHBOARD_SESSION_TOKEN`, host, port or public URL. Use the sidebar
-  entry instead of bookmarking a dashboard subpage.
-
-- **Dashboard refuses to start with "no auth providers registered".** Current
-  Hermes ignores `HERMES_DASHBOARD_INSECURE`. Since add-on `2026.11.3`, the dashboard
-  binds to loopback behind the HA Ingress proxy. Update the add-on and remove any
-  `HERMES_DASHBOARD_HOST` override in `extra_env`. Leave `dashboard.public_url` and
-  `HERMES_DASHBOARD_PUBLIC_URL` unset unless configuring separate Hermes authentication.
-- **Dashboard assets 404 under Ingress (panel blank, CSS/JS fail to load).**
-  Fixed since `2026.6.5.2`: a small bundled nginx translates HA's `X-Ingress-Path`
-  header into the `X-Forwarded-Prefix` Hermes uses to serve its SPA under the
-  Ingress subpath. If assets still 404, you're on an older build — Rebuild the
-  add-on. The dashboard is loopback-only; publishing port 9119 does not expose it.
-- **Need to hand-edit a config file.** `vim-tiny` is bundled — from the SSH
-  add-on: `docker exec -it $(docker ps --format '{{.Names}}' | grep hermes) vi /data/.env`.
-- **Add-on won't start with an AppArmor / permission error.** The image does
-  `usermod`/`chown` at boot. If a default-profile denial blocks it, add
-  `apparmor: false` to `config.yaml` and Rebuild.
-- **API on 8642 unreachable from HA.** Confirm `api_server_key` is set (empty keeps
-  the API on loopback), the add-on is running, and you're using the **host IP**, not `localhost`
-  (HA Core is a separate container).
-- **`/data/options.json` not applied.** Options are written to `.env` only on
-  (re)start — Restart after editing Configuration.
-
-## What this add-on does and doesn't do
-
-- **Does:** package the official image, persist state to `/data`, expose the dashboard
-  via Ingress (with a bundled nginx that adapts it to the Ingress subpath), turn
-  add-on options into Hermes `.env` settings, and mount the HA config dir read-only
-  at `/homeassistant` for log/config inspection.
-- **Doesn't:** fork or rebuild Hermes, manage your provider login (one-time, by you),
-  or give the agent control of HA entities (that's a separate Assist/function-calling
-  choice you can make later).
+- **Connection refused** — confirm both URL and password are set, port 8443
+  is mapped, and the logs show no certificate or file permission errors.
+- **Certificate warning** — check DNS, the hostname and the chain served by
+  nginx. Use the configured URL directly. Never bypass warnings for a real login.
+- **Login fails** — check username, password and gateway logs. Remove conflicting
+  `HERMES_DASHBOARD_BASIC_AUTH_*` environment entries and restart.
+- **Assist cannot reach the API** — check the key and port mapping. Use the
+  HA host IP from other containers. Port 8642 uses plain HTTP, so restrict it
+  to trusted clients.

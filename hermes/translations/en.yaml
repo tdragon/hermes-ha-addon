@@ -1,4 +1,21 @@
 configuration:
+  webapp_url:
+    name: Webapp HTTPS URL
+    description: >-
+      Full browser origin including the mapped host port, e.g. https://chat.example.org:9120.
+      Use a name covered by your certificate. Leave blank to disable the Webapp.
+  webapp_username:
+    name: Webapp username
+    description: Username for the shared Hermes account.
+  webapp_password:
+    name: Webapp password
+    description: Use a strong, unique password. Leave blank to disable the Webapp.
+  certfile:
+    name: Certificate chain
+    description: Certificate chain filename in /ssl.
+  keyfile:
+    name: Private key
+    description: Matching private key filename in /ssl.
   api_server_key:
     name: API server key (bearer token)
     description: >-
@@ -6,7 +23,7 @@ configuration:
       clients) must send to use the OpenAI-compatible API on port 8642. Must be a
       strong random secret (e.g. `openssl rand -hex 32`) — weak/placeholder values
       are rejected and the API won't start. Leave empty to keep the API on loopback
-      (the dashboard still works).
+      (the Webapp still works).
   extra_env:
     name: Extra environment variables
     description: >-
