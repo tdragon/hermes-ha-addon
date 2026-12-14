@@ -12,7 +12,7 @@ into once (see "Choosing a model provider").
 
 | Option | Required | Purpose |
 | --- | --- | --- |
-| `api_server_key` | For HA Assist / API | Bearer token clients must send to use the OpenAI-compatible API on `8642`. **Must be a strong random secret** (`openssl rand -hex 32`) — weak/placeholder values are rejected and the API refuses to start. Empty → that API stays **disabled** (the dashboard still works). |
+| `api_server_key` | For HA Assist / API | Bearer token clients must send to use the OpenAI-compatible API on `8642`. **Must be a strong random secret** (`openssl rand -hex 32`) — weak/placeholder values are rejected and the API refuses to start. Leave empty to keep the gateway API on loopback inside the container. |
 | `extra_env` | No | List of `KEY=VALUE` strings written into Hermes' `.env`. Use for API-key providers (e.g. `OPENROUTER_API_KEY=...`) or settings like `HERMES_PROFILE=default`. |
 
 After changing options, **Restart** the add-on — they're re-applied to `.env` on boot.
@@ -109,10 +109,29 @@ Note: requests to `8642` run through the **full Hermes agent** (memory/skills/to
 richer answers, but slower/pricier than a plain model call. That's why local intents
 should stay local.
 
+## Moving to Hermes 1.0
+
+1. Create a Home Assistant backup that includes Hermes Agent. Keep it until
+   you have verified the upgrade. Restore the app and its data together if
+   you need to roll back.
+2. Update the existing app in Home Assistant. Keep the current options and
+   `/data`. Do not run `hermes update` inside the container.
+3. Wait for `HERMES_DASHBOARD_READY` in the logs and reopen the sidebar.
+   Check the provider, an existing session, a new chat and, if enabled,
+   an Assist request. An already open tab can hold a stale session after
+   a restart. Close and reopen the panel to start a new one.
+
+Hermes 1.0 uses the profile gateway for dashboard chats by default. The
+classic dashboard still works in this release but upstream has deprecated it.
+This update keeps it in place. The replacement Webapp is a separate migration.
+Generic webhook senders need V2 signatures and timestamps. See the
+[v1 upgrade notes](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.0)
+for messaging plugin changes and other compatibility details.
+
 ## Updating / pinning
 
 The Dockerfile is pinned to a concrete release (tag **and** digest), currently
-`nousresearch/hermes-agent:v0.22.7@sha256:...`. Upstream now uses semantic versions;
+`nousresearch/hermes-agent:v1.0.3@sha256:...`. Upstream now uses semantic versions;
 older releases used CalVer (`vYYYY.M.D`). **Do not pin to `latest`, `stable`, or
 `main`** — they are rolling tags that
 change without notice, which makes builds non-reproducible and the add-on's version
@@ -125,7 +144,7 @@ To move to a newer Hermes:
 2. Edit `hermes/Dockerfile` → `FROM nousresearch/hermes-agent:<release-tag>@sha256:<digest>`.
 3. Set `version` in `hermes/config.yaml` and `io.hass.version` in the Dockerfile to
    the upstream release date as `YYYY.M.D`, and add a `CHANGELOG.md` entry recording
-   the upstream tag. Keep the add-on version increasing: switching to `0.x.y`
+   the upstream tag. Keep the add-on version increasing: switching to `1.x.y`
    would look like a downgrade to HA. For add-on-only changes without an image
    bump, append a 4th segment, e.g.
    `2026.6.5.1` (a `-N` suffix is treated as a pre-release and won't trigger an update).
@@ -137,7 +156,22 @@ headers for Hermes' HTTP and WebSocket checks. HA login supplies authentication.
 Leave `dashboard.public_url` and `HERMES_DASHBOARD_PUBLIC_URL` unset for this setup:
 an external public URL enables Hermes' separate dashboard authentication gate.
 
+### Ingress sign-in
+
+Only [Supervisor](https://contributors.home-assistant.io/apps/guides/ingress/)
+at `172.30.32.2` may reach nginx. HA opens `ha-start` under the Ingress path.
+nginx requests a one-use ticket and redeems it internally. The browser
+receives a path-scoped HttpOnly cookie and stores a fixed marker in the tab.
+nginx supplies the Hermes credential on the loopback hop. Both secrets
+rotate at app startup. Users with access to this panel share the same Hermes
+account and terminal privileges.
+
 ## Troubleshooting
+
+- **Panel cannot open a session.** Reopen Hermes from HA after startup.
+  Enable cookies and session storage. Remove any overrides for
+  `HERMES_DASHBOARD_SESSION_TOKEN`, host, port or public URL. Use the sidebar
+  entry instead of bookmarking a dashboard subpage.
 
 - **Dashboard refuses to start with "no auth providers registered".** Current
   Hermes ignores `HERMES_DASHBOARD_INSECURE`. Since add-on `2026.11.3`, the dashboard
@@ -154,8 +188,8 @@ an external public URL enables Hermes' separate dashboard authentication gate.
 - **Add-on won't start with an AppArmor / permission error.** The image does
   `usermod`/`chown` at boot. If a default-profile denial blocks it, add
   `apparmor: false` to `config.yaml` and Rebuild.
-- **API on 8642 unreachable from HA.** Confirm `api_server_key` is set (empty disables
-  the API), the add-on is running, and you're using the **host IP**, not `localhost`
+- **API on 8642 unreachable from HA.** Confirm `api_server_key` is set (empty keeps
+  the API on loopback), the add-on is running, and you're using the **host IP**, not `localhost`
   (HA Core is a separate container).
 - **`/data/options.json` not applied.** Options are written to `.env` only on
   (re)start — Restart after editing Configuration.

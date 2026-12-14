@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.12
+
+- Upgrade Hermes Agent from `v0.22.7` to [`v1.0.3`](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.3)
+  for amd64 and aarch64. Back up the app before updating.
+- Open the sidebar through a one-use Hermes ticket. Only Supervisor can
+  access the Ingress proxy. Reopen the panel after restarting the app.
+- Keep existing `/data`, provider settings and the optional Assist API.
+  Clearing the API key resets the gateway listener to loopback.
+  Dashboard chat now uses the profile gateway by default. Review the
+  [v1 upgrade notes](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.0)
+  if you use custom webhooks or messaging plugins.
+
 ## 2026.11.3
 
 - Update Hermes Agent from `v2026.6.5` to `v0.22.7` (released November 3,

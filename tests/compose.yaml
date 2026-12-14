@@ -1,0 +1,27 @@
+services:
+  hermes:
+    build: ../hermes
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9119/api/status"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+    networks:
+      default:
+        ipv4_address: 172.30.32.3
+  supervisor:
+    build: ../hermes
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    command: []
+    volumes:
+      - ./supervisor.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:18714:80"
+    networks:
+      default:
+        ipv4_address: 172.30.32.2
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.32.0/24

@@ -2,7 +2,7 @@ name: Hermes Agent
 # Uses the upstream release date (CalVer). For add-on-only changes
 # without an image bump, append a 4th segment, e.g. "2026.6.5.1" (a "-N"
 # suffix would be read as a pre-release and NOT trigger an update).
-version: "2026.11.3"
+version: "2026.12.12"
 slug: hermes
 description: Nous Research Hermes agent — gateway + dashboard
 url: "https://github.com/<your-github-user>/hermes-ha-addon/tree/main/hermes"
@@ -17,6 +17,7 @@ init: false
 # to the Ingress subpath; see Dockerfile + rootfs/etc/nginx/nginx.conf.
 ingress: true
 ingress_port: 8099
+ingress_entry: ha-start
 panel_icon: mdi:robot-happy
 panel_title: Hermes
 boot: auto
@@ -40,7 +41,7 @@ options:
   api_server_key: ""
   extra_env: []
 schema:
-  # Optional: leave empty to keep the OpenAI-compatible API disabled (dashboard
+  # Optional: leave empty to keep the OpenAI-compatible API on loopback (dashboard
   # still works). Set it to enable the API on 8642 for HA Assist.
   api_server_key: "password?"
   # Optional KEY=VALUE passthroughs written into Hermes' .env, e.g.
