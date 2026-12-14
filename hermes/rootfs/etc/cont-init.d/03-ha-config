@@ -37,7 +37,9 @@ if key:
     managed["API_SERVER_PORT"] = "8642"
     managed["API_SERVER_KEY"] = key
 else:
+    # Hermes v1 can still run an internal API. Undo any previous LAN bind.
     managed["API_SERVER_ENABLED"] = "false"
+    managed["API_SERVER_HOST"] = "127.0.0.1"
 
 # extra_env: optional ["KEY=VALUE", ...] passthroughs into .env.
 for item in opts.get("extra_env") or []:
@@ -63,11 +65,34 @@ for k, v in managed.items():
 
 env.write_text("\n".join(out) + ("\n" if out else ""))
 print(f"[ha-config] wrote {len(managed)} managed key(s) to {env_path}")
-if managed.get("API_SERVER_ENABLED") == "false":
-    print("[ha-config] api_server_key is empty -> OpenAI-compatible API on 8642 is "
-          "DISABLED. Set it in the add-on Configuration to enable HA Assist.")
+if managed["API_SERVER_HOST"] == "127.0.0.1":
+    print("[ha-config] OpenAI-compatible API is "
+          "loopback-only. Set api_server_key to enable HA Assist.")
 PY
 
 # Hermes runs as the (possibly UID-remapped) 'hermes' user and must be able to
 # read/rewrite its own .env; the stage2 remap already ran in 01-hermes-setup.
 chown hermes:hermes "$ENV_FILE" 2>/dev/null || true
+
+# Keep both per-boot secrets off /data. Only the dashboard needs the
+# session file. The nginx master reads the root-only configuration.
+install -d -o root -g hermes -m 0750 /run/ha-hermes
+umask 077
+/opt/hermes/.venv/bin/python3 - <<'PYTHON'
+import secrets
+from pathlib import Path
+
+directory = Path("/run/ha-hermes")
+session = secrets.token_hex(32)
+cookie = secrets.token_hex(24)
+(directory / "session").write_text(session)
+(directory / "ticket.conf").write_text(f'proxy_set_header X-Hermes-Session-Token "{session}";\n')
+(directory / "lookup.conf").write_text(f'"{cookie}" "{session}";\n')
+(directory / "cookie.conf").write_text(
+    f'add_header Set-Cookie "ha_hermes={cookie}; Path=$http_x_ingress_path; HttpOnly; SameSite=Strict";\n'
+)
+PYTHON
+chown root:hermes /run/ha-hermes/session
+chmod 0640 /run/ha-hermes/session
+umask 022
+printf %s file:/run/ha-hermes/session > /run/s6/container_environment/HERMES_DASHBOARD_SESSION_TOKEN

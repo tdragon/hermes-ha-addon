@@ -2,7 +2,7 @@
 # Pinned (tag + digest) for reproducible builds; bump this together with
 # `version` in config.yaml. Upstream now uses semantic release tags;
 # `latest`/`stable`/`main` are rolling — never pin to them. See DOCS.md.
-FROM nousresearch/hermes-agent:v0.22.7@sha256:e6d81ae52ebf6a43efa529701405509f20054ba818f179ddd748bed4f8af584c
+FROM nousresearch/hermes-agent:v1.0.3@sha256:a573bcc2879965f535d2f4be4dae7165df041f162872afde5ad5d87064682761
 
 # ---------- add-on extras layered on the Hermes image (Debian Trixie) ----------
 # nginx-light: tiny reverse proxy that adapts the dashboard to HA Ingress — it
@@ -41,7 +41,7 @@ RUN chmod +x /etc/cont-init.d/03-ha-config
 # nginx Ingress adapter: minimal config + s6-overlay longrun service. Fronts
 # the dashboard on the Ingress port (8099, see config.yaml `ingress_port`) and
 # proxies to Hermes on 127.0.0.1:9119, translating the Ingress prefix header.
-COPY rootfs/etc/nginx/nginx.conf /etc/nginx/nginx.conf
+COPY rootfs/etc/nginx/ /etc/nginx/
 COPY rootfs/etc/services.d/nginx/run /etc/services.d/nginx/run
 RUN chmod +x /etc/services.d/nginx/run
 
@@ -55,5 +55,5 @@ ARG BUILD_ARCH
 LABEL \
   io.hass.name="Hermes Agent" \
   io.hass.type="addon" \
-  io.hass.version="2026.11.3" \
+  io.hass.version="2026.12.12" \
   io.hass.arch="aarch64|amd64"
