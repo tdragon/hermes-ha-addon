@@ -1,0 +1,12 @@
+#!/command/with-contenv sh
+set -eu
+export HOME=/run/ha-hermit HERMES_HOME=/data
+[ -s "$HOME/origin" ] || exec /bin/sleep infinity
+unset SUPERVISOR_TOKEN HASSIO_TOKEN
+export PYTHONPATH=/opt/hermes
+if [ ! -f /data/plugins/hermit/bridge/hermes_app_bridge.py ]; then
+    echo 'Install the Hermit plugin and restart the add-on.' >&2
+    exec /bin/sleep infinity
+fi
+cd /opt/hermes
+exec /command/s6-setuidgid hermes /opt/hermes/.venv/bin/python3 /data/plugins/hermit/bridge/hermes_app_bridge.py

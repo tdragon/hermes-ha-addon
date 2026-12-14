@@ -17,6 +17,11 @@ from ruamel.yaml import YAML
 home = Path(os.environ.get("HERMES_HOME", "/data"))
 runtime = Path("/run/ha-webapp")
 (runtime / "tls.conf").unlink(missing_ok=True)
+hermit_conf = runtime / "hermit-server.conf"
+hermit_conf.unlink(missing_ok=True)
+bridge_home = Path("/run/ha-hermit")
+bridge_home.mkdir(mode=0o755, exist_ok=True)
+(bridge_home / "origin").unlink(missing_ok=True)
 options = home / "options.json"
 opts = json.loads(options.read_text()) if options.exists() else {}
 url = (opts.get("webapp_url") or "").strip().rstrip("/")
@@ -50,11 +55,40 @@ if enabled:
 else:
     print("[ha-config] HTTPS disabled. Set webapp_url and webapp_password.")
 
+origin = (opts.get("hermit_url") or "").strip().rstrip("/")
+if origin:
+    if not enabled or not (opts.get("api_server_key") or "").strip():
+        raise SystemExit("Hermit requires Webapp TLS and api_server_key")
+    if not re.fullmatch(r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::[0-9]{1,5})?", origin):
+        raise SystemExit("hermit_url must be an HTTPS origin without a path")
+    parsed = urlsplit(origin)
+    if parsed.port == 0 or parsed.hostname == 'localhost' or parsed.hostname.startswith('127.'):
+        raise SystemExit("Invalid Hermit origin")
+    authority = parsed.hostname + (f":{parsed.port}" if parsed.port not in (443, None) else "")
+    if authority == host:
+        raise SystemExit("Hermit requires a separate HTTPS origin")
+    if any(str(s).strip().startswith('API_SERVER_') for s in opts.get('extra_env') or []):
+        raise SystemExit("Remove API_SERVER_ overrides from extra_env before enabling Hermit")
+    # The plugin discovers profiles under ~/.hermes, not HERMES_HOME.
+    link = bridge_home / '.hermes'
+    if not link.is_symlink():
+        link.symlink_to(home, target_is_directory=True)
+    (bridge_home / 'origin').write_text('https://' + authority)
+    template = Path('/etc/nginx/hermit.template').read_text()
+    hermit_conf.write_text(template.replace('HOST_PORT', authority))
+
 user = pwd.getpwnam("hermes")
 os.initgroups(user.pw_name, user.pw_gid)
 os.setgid(user.pw_gid)
 os.setuid(user.pw_uid)
 os.umask(0o077)
+if origin:
+    # Gateway-side plugin tools use Path.home() too. Never replace user files.
+    gateway_link = Path(user.pw_dir) / '.hermes'
+    if not gateway_link.exists() and not gateway_link.is_symlink():
+        gateway_link.symlink_to(home, target_is_directory=True)
+    if gateway_link.resolve() != home.resolve():
+        raise SystemExit('Existing ~/.hermes does not point to the add-on data directory')
 
 config = home / "config.yaml"
 yaml = YAML()

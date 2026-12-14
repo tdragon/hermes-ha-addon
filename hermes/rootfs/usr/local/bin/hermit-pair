@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+if [ "$(id -u)" = 0 ]; then
+    exec /command/s6-setuidgid hermes /usr/local/bin/hermit-pair
+fi
+export HOME=/run/ha-hermit HERMES_HOME=/data
+[ -s "$HOME/origin" ] || { echo 'Set hermit_url first.' >&2; exit 1; }
+cd /opt/hermes
+exec /opt/hermes/.venv/bin/python3 - <<'PY'
+import sys, urllib.request
+from pathlib import Path
+sys.path.insert(0, '/data/plugins/hermit/bridge')
+import hermes_app_bridge as bridge
+with urllib.request.urlopen('http://127.0.0.1:8650/health', timeout=3) as reply:
+    if reply.status != 200 or not bridge.api_key(bridge.HOME):
+        raise SystemExit('Check bridge and API configuration')
+url = (Path.home() / 'origin').read_text().strip()
+print('Address:', url)
+print('One-time code (10 minutes):', bridge.new_pair_code(url))
+PY

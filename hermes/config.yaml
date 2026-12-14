@@ -2,7 +2,7 @@ name: Hermes Agent
 # Uses the upstream release date (CalVer). For add-on-only changes
 # without an image bump, append a 4th segment, e.g. "2026.6.5.1" (a "-N"
 # suffix would be read as a pre-release and NOT trigger an update).
-version: "2026.12.12.1"
+version: "2026.12.12.2"
 slug: hermes
 description: Nous Research Hermes agent — gateway + HTTPS Webapp
 url: "https://github.com/tdragon/hermes-ha-addon/tree/main/hermes"
@@ -16,9 +16,11 @@ webui: "https://[HOST]:[PORT:8443]/"
 boot: auto
 startup: application
 ports:
+  "8444/tcp": null
   "8443/tcp": 9120
   "8642/tcp": 8642
 ports_description:
+  "8444/tcp": Hermit HTTPS (optional, private LAN/VPN only)
   "8443/tcp": Hermes Webapp (HTTPS)
   "8642/tcp": Hermes OpenAI-compatible API (HA Assist / external clients)
 # Read-only view of the Home Assistant config dir at /homeassistant, so the
@@ -32,6 +34,7 @@ map:
   - type: homeassistant_config
     read_only: true
 options:
+  hermit_url: ""
   webapp_url: ""
   webapp_username: "admin"
   webapp_password: ""
@@ -40,6 +43,7 @@ options:
   api_server_key: ""
   extra_env: []
 schema:
+  hermit_url: "str?"
   webapp_url: "str?"
   webapp_username: str
   webapp_password: "password?"

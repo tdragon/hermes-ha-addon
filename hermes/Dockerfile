@@ -21,7 +21,7 @@ ENV HERMES_HOME=/data
 ENV HERMES_DASHBOARD=0
 
 COPY rootfs/ /
-RUN chmod +x /etc/cont-init.d/03-ha-config /etc/services.d/nginx/run
+RUN chmod +x /etc/cont-init.d/03-ha-config /etc/services.d/nginx/run /etc/services.d/hermit/run /usr/local/bin/hermit-pair
 
 # Reproduce the documented persistent deployment: the foreground gateway daemon.
 # This runs as /init's "main program" via the image's main-wrapper.sh, which
@@ -33,5 +33,5 @@ ARG BUILD_ARCH
 LABEL \
   io.hass.name="Hermes Agent" \
   io.hass.type="addon" \
-  io.hass.version="2026.12.12.1" \
+  io.hass.version="2026.12.12.2" \
   io.hass.arch="aarch64|amd64"
