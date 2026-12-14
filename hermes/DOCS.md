@@ -3,6 +3,28 @@
 The gateway serves the Hermes Webapp in a separate browser tab. Home Assistant
 manages the app lifecycle and backs up the Hermes home under `/data`.
 
+## Optional Hermit over LAN or WireGuard
+
+Disabled by default. Requires the working HTTPS Webapp, `api_server_key`, and the
+[Hermit plugin](https://github.com/ellingtonsp/hermit-bridge) installed and enabled
+in `/data/plugins/hermit` (tested with 0.75.19). No Tailscale or systemd setup.
+Only pair devices you trust with access to all configured bots.
+
+1. Point a private DNS name covered by the Webapp certificate at the HA host's
+   LAN IPv4 address. Use the same DNS on WireGuard and route that LAN address.
+   Remove conflicting public AAAA answers from the private DNS view.
+2. Set `hermit_url` to e.g. `https://hermit.example.org:8444`. In Network map
+   `8444/tcp` to `8444` and restart. Leave 8650/8651 internal. Do not expose
+   8444 or the existing API to the internet. Firewall to trusted LAN/VPN clients;
+   Nginx accepts only RFC1918 IPv4 sources, which can include a NAT gateway.
+3. Check `https://hermit.example.org:8444/app/health` from the phone. Expect
+   `{"status":"ok"}`. In a private terminal inside the add-on run `hermit-pair`.
+   Enter the address and single-use code in Hermit within ten minutes. Never
+   paste the code or API key in chat. Re-run the command for a new code.
+4. To disable, clear `hermit_url`, remove the mapping and restart. Pairing
+   state persists in `/data/app-bridge`; disabling does not revoke devices.
+   The plugin uses `~/.hermes`; a compatibility link to `/data` is retained.
+
 ## First run and migration from Ingress
 
 1. Back up the app before upgrading. Update the existing installation to keep

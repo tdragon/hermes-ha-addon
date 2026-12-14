@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.12.2
+
+- Optional Hermit bridge with private HTTPS, s6 supervision and interactive pairing.
+
 ## 2026.12.12.1
 
 - **Breaking change** — replace the Ingress sidebar with the Hermes v1.0.3

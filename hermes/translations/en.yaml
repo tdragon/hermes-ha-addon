@@ -1,4 +1,7 @@
 configuration:
+  hermit_url:
+    name: Hermit HTTPS URL
+    description: Private HTTPS origin including mapped port, e.g. https://hermit.example.org:8444. Requires enabled Webapp, API key and installed Hermit plugin. Leave blank to disable.
   webapp_url:
     name: Webapp HTTPS URL
     description: >-
